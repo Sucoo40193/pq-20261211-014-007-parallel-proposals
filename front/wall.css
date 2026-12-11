@@ -1,0 +1,42 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #30261d;
+  background: #f4efe4;
+  line-height: 1.6;
+  --rust: #794024;
+  --paper: #fffaf0;
+  --line: #ddc8a6;
+}
+* {box-sizing: border-box;}
+body, h1, h2, h3, p, ul, ol, figure {margin: 0;}
+[hidden] {display: none !important;}
+.wrap {max-width: 62rem; margin-inline: auto; padding-inline: 1.15rem;}
+.mast {background: #3f3027; color: #fff2d6; padding-block: 2.25rem;}
+.mast p {color: #dcbd8e;}
+h1 {font-size: clamp(1.7rem, 7vw, 3.1rem); margin-top: .25rem;}
+main {padding-block: 1.3rem 2.8rem;}
+h2 {font-size: 1.42rem; margin-bottom: .6rem;}
+h3 {font-size: 1.12rem;}
+p + p {margin-top: .32rem;}
+.strips, .cards {list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;}
+.frame {padding: .85rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); min-width: 0;}
+#announcement {min-height: 1.9rem;}
+[role="status"].error, .error {color: #932f15;}
+.controls {display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; margin-block: .6rem;}
+button {cursor: pointer; min-height: 2.6rem; font: inherit; padding: .32rem .68rem; border: 1px solid var(--rust); color: white; background: var(--rust); border-radius: .26rem;}
+button.alt {color: var(--rust); background: var(--paper);}
+button:disabled {cursor: default; border-color: var(--line); background: #e9dfd1; color: #655649;}
+:focus-visible {outline: 3px solid #356052; outline-offset: 2px;}
+.note {color: #61564a;}
+.frame img {display: block; width: 100%; height: auto; aspect-ratio: 20/13; background: #ede2cb; border-radius: .25rem; margin-bottom: .4rem;}
+.cover {max-width: 35rem; margin-top: .65rem;}
+.cover figure {margin-block: .65rem;}
+fieldset {min-width: 0; margin-block: .6rem; border: 1px solid var(--line);}
+input:not([type=checkbox]), textarea, select {font: inherit; padding: .36rem; width: 100%; border: 1px solid #786c59; border-radius: .24rem;}
+label {display: grid; gap: .25rem; margin-block: .4rem;}
+.picks {list-style: none; padding: 0;}
+.picks li {border-block-start: 1px solid var(--line); padding-block: .55rem;}
+@media (max-width: 660px) {
+  .mast {padding-block: 1.3rem;}
+  .strips, .cards {grid-template-columns: 1fr;}
+}
