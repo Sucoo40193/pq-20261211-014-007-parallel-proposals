@@ -52,7 +52,7 @@ export function arrange(state, posts, section, picks) {
   return {...state, revision: state.revision + 1, slots: {...state.slots, [section]: next}};
 }
 
-export function release(state, posts, title, version, at) {
+export function release(state, posts, title, version, at, attribution) {
   const name = text(title, '刊名', 56);
   const expected = areas.filter(section => state.slots[section.id].length === 0).map(item => item.id);
   requireRule(!expected.length, 'incomplete', '每个展段至少选一张明信片', 409, {areas: expected});
@@ -61,13 +61,26 @@ export function release(state, posts, title, version, at) {
     requireRule(canDisplay(source, pick.mode), 'permission', '有明信片的展示许可未确认', 409, {id: pick.id});
     return publishedCard(source, pick.mode);
   })}));
-  return {name, version, from: state.revision, at, sections};
+  const record = {name, version, from: state.revision, at, sections};
+  if (attribution && (Object.keys(attribution.credits ?? {}).length ||
+    (attribution.merges ?? []).length)) {
+    record.proposals = {
+      merges: attribution.merges ?? [],
+      credits: attribution.credits ?? {},
+    };
+  }
+  return record;
+}
+
+function proposalCredits(record) {
+  return record.proposals ?? {merges: [], credits: {}};
 }
 
 export function listOf(record) {
   const {name, version, at, from} = record;
-  return {name, version, at, from, sections: record.sections.map(({id, title, line, era, cards}) =>
-    ({id, title, line, era, count: cards.length}))};
+  return {name, version, at, from, proposals: proposalCredits(record),
+    sections: record.sections.map(({id, title, line, era, cards}) =>
+      ({id, title, line, era, count: cards.length}))};
 }
 
 export function publicSection(record, section) {

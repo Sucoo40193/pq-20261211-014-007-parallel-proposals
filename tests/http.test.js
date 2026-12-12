@@ -211,3 +211,59 @@ test('unknown resource forms and invalid user-supplied scopes stay within their 
   assert.equal(invalidStory.status, 422);
   assert.equal((await getJson('/api/draft')).data.revision, 0);
 });
+
+test('proposal and merge routes keep the working draft untouched until an explicit resolve', async t => {
+  const {post, getJson} = await api(t);
+  const left = await post('propose', {revision: 0, area: section, name: '甲提案',
+    picks: [textCard, imageCard]});
+  const right = await post('propose', {revision: 0, area: section, name: '乙提案',
+    picks: [{id: 'steps', mode: 'image'}, imageCard]});
+  assert.equal(left.status, 201);
+  assert.equal(right.status, 201);
+  const board = await getJson('/api/proposals');
+  assert.equal(board.status, 200);
+  assert.deepEqual(board.data.map(row => row.name).sort(), ['乙提案', '甲提案'].sort());
+  const detail = await getJson('/api/proposals/' + left.content.proposal.id);
+  assert.equal(detail.data.name, '甲提案');
+  assert.equal(detail.data.diff[0].draft.some(row => Object.hasOwn(row, 'story')), false);
+  assert.equal((await getJson('/api/proposals/proposal-missing')).status, 404);
+  assert.equal((await getJson('/api/draft')).data.revision, 0);
+  const checked = await post('review', {revision: 0,
+    proposals: [left.content.proposal.id, right.content.proposal.id]});
+  assert.equal(checked.status, 201);
+  assert.equal(checked.content.merge.conflicts, 1);
+  const merge = await getJson('/api/merges/' + checked.content.merge.id);
+  assert.equal(merge.data.conflicts[0].type, 'position');
+  assert.equal((await getJson('/api/merges/' + checked.content.merge.id + '/stands/steps')).data.title,
+    '雨后数台阶');
+  assert.equal((await getJson('/api/merges/' + checked.content.merge.id + '/stands/ties')).status, 404);
+  assert.equal((await getJson('/api/merges/nope')).status, 404);
+  assert.equal((await getJson('/api/draft')).data.revision, 0);
+  const open = await post('resolve', {revision: 0, merge: checked.content.merge.id, decisions: []});
+  assert.equal(open.status, 409);
+  assert.equal(open.content.code, 'merge_unresolved');
+  const blocked = await post('publish', {revision: 0, name: '未裁决'});
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.content.code, 'merge_unresolved');
+  const done = await post('resolve', {revision: 0, merge: checked.content.merge.id,
+    decisions: [{conflict: merge.data.conflicts[0].id, choice: 'steps'}]});
+  assert.equal(done.status, 201);
+  assert.equal((await getJson('/api/draft')).data.revision, 1);
+  const volume = await post('publish', {revision: 1, name: '合入刊'});
+  assert.equal(volume.status, 201);
+  assert.equal(volume.content.volume.proposals.merges[0].id, checked.content.merge.id);
+});
+
+test('a proposal cannot force private artwork or bypass the licence on a plain layout save', async t => {
+  const {post, getJson, get} = await api(t);
+  const proposal = await post('propose', {revision: 0, area: section, name: '无授权',
+    picks: [{id: 'ties', mode: 'text'}, {id: 'steps', mode: 'image'}]});
+  assert.equal(proposal.status, 201);
+  assert.equal((await getJson('/api/art/' + (await import('../archives/art.js')).artKey('steps') + '/detail.png')).status, 404);
+  assert.equal((await post('layout', {revision: 0, area: section,
+    picks: [{id: 'ties', mode: 'text'}]})).content.code, 'permission');
+  const card = await getJson('/api/proposals/' + proposal.content.proposal.id + '/' + section + '/ties');
+  assert.equal(card.data.consent, 'none');
+  assert.deepEqual(card.data.allowed, {text: false, image: false});
+  assert.equal((await getJson('/api/proposals/' + proposal.content.proposal.id + '/' + section + '/missing')).status, 404);
+});

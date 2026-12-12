@@ -40,7 +40,8 @@ export async function curator(host, options) {
       draft = await request('draft', {signal: options.signal});
       revision = draft.revision;
       status();
-      if (action !== 'publish') await tray(pickedArea);
+      if (action === 'layout' || action === 'contribute') await tray(pickedArea);
+      if (action === 'propose') await tray(pickedArea);
     });
   }
 
@@ -64,8 +65,17 @@ export async function curator(host, options) {
       const names = new Map(data.entries.map(item => [item.id, item]));
       const selectedList = element('ol', {class: 'picks', 'aria-label': '当前选卡顺序'});
       const available = element('div', {});
+      const proposalName = element('input', {name: 'proposal-name', maxlength: 56,
+        placeholder: '改版提案名称'});
       const saving = button('保存排版', () => send('layout', {area: id, picks: selected}),
         {'data-save-area': id});
+      const proposing = button('存为改版提案', async () => {
+        if (!proposalName.value.trim()) {
+          proposalName.focus();
+          return;
+        }
+        await send('propose', {area: id, picks: selected, name: proposalName.value.trim()});
+      }, {'data-propose-area': id, class: 'alt'});
       function move(index, delta) {
         const other = index + delta;
         [selected[index], selected[other]] = [selected[other], selected[index]];
@@ -91,7 +101,12 @@ export async function curator(host, options) {
       }
       redraw();
       editor.replaceChildren(box(heading(3, spec.title + '选片'), p('展位上限 ' + spec.limit),
-        selectedList, actions(saving), available));
+        selectedList, actions(saving),
+        element('div', {class: 'proposal-store'},
+          element('label', {}, '并行改版提案', proposalName),
+          p('提案存放于后台，不覆盖主工作稿；合入前需主持人在工作台核对。', {class: 'note'}),
+          actions(proposing)),
+        available));
     } catch (error) {
       if (!signal.aborted) editor.textContent = error.message;
     }
@@ -126,10 +141,48 @@ export async function curator(host, options) {
     }
   }
 
+  async function proposalView() {
+    currentTray?.abort();
+    inspecting?.abort();
+    inspecting = new AbortController();
+    const signal = AbortSignal.any([inspecting.signal, options.signal]);
+    editor.textContent = '正在读取改版提案…';
+    try {
+      const {proposalDesk} = await import('./proposals.js');
+      if (signal.aborted) return;
+      await proposalDesk(editor, {
+        signal,
+        review: async ids => {
+          const output = await options.send('review', {revision, proposals: ids}, async result => {
+            revision = Math.max(revision, result.revision);
+            draft = await request('draft', {signal: options.signal});
+            revision = draft.revision;
+            status();
+          });
+          return output ? request('merges/' + output.merge.id, {signal: options.signal}) : null;
+        },
+        resolve: async ({merge, decisions}) => {
+          await options.send('resolve', {revision, merge, decisions}, async result => {
+            revision = result.revision;
+            draft = await request('draft', {signal: options.signal});
+            revision = draft.revision;
+            status();
+            await proposalView();
+          });
+        },
+        card: (merge, section, key) => request('merges/' + merge + '/' + section + '/' + key,
+          {signal: options.signal}),
+      });
+    } catch (error) {
+      if (!signal.aborted) editor.textContent = error.message;
+    }
+  }
+
   sidebar.replaceChildren(actions(...top.areas.map(area => button(area.title, () => tray(area.id),
     {'data-tray': area.id, class: 'alt'})),
   button('来信簿', registerView, {'data-intake-view': true}),
   button('检查当前工作稿', preview, {'data-preview': true}),
+  button('改版提案与合入', proposalView, {'data-proposals': true}),
   button('模拟收信', async () => {
     try {
       const {letters} = await import('./letters.js');

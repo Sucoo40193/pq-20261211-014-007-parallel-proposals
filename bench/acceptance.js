@@ -31,9 +31,12 @@ async function measure(build) {
     assert.equal(stages.detail.detail.count, 1);
     assert.ok(!stages.curate.detail && !stages.letter.detail && !stages.compare.detail);
     assert.ok(!stages.publish.detail);
+    assert.ok(!stages.merge?.detail, '合并核对不得请求大图');
+    assert.ok(stages.merge?.api?.count >= 1);
     if (build === 'split') {
       for (const [name, phase] of [['folio', 'strip'], ['large-card', 'detail'],
-        ['curator', 'curate'], ['letters', 'letter'], ['checklist', 'compare']]) {
+        ['curator', 'curate'], ['letters', 'letter'], ['checklist', 'compare'],
+        ['proposals', 'merge']]) {
         const chunk = manifest[build].find(item => item.sources.includes('front/' + name + '.js'));
         assert.ok(result.requests.some(row => row.path === '/' + chunk.url && row.phase === phase), name);
       }
@@ -41,7 +44,8 @@ async function measure(build) {
     assert.equal(result.final.display.viewport, result.final.display.content);
     const layout = stability(result.final.display.layout);
     assert.ok(layout <= .1);
-    return {stages, layout, decision: result.decision, runtime: result.final.values, timeline: waterfall(result.requests)};
+    return {stages, layout, decision: result.decision, merge: result.merge,
+      runtime: result.final.values, timeline: waterfall(result.requests)};
   } finally {
     await context.close();
     await new Promise((resolve, reject) => app.close(error => error ? reject(error) : resolve()));

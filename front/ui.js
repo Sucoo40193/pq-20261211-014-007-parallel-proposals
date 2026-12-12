@@ -1,4 +1,4 @@
-export function element(tag, attrs, ...children) {
+export function element(tag, attrs = {}, ...children) {
   const item = document.createElement(tag);
   for (const [name, value] of Object.entries(attrs)) {
     if (value !== undefined && value !== false) item.setAttribute(name, value === true ? '' : value);

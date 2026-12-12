@@ -62,6 +62,16 @@ function read(url, ledger, request, response) {
   if (path === '/api/draft') return json(response, 200, ledger.draft());
   const preview = path.match(/^\/api\/proof(?:\/([a-z]+))?$/u);
   if (preview) return json(response, 200, ledger.proof(preview[1]));
+  if (path === '/api/proposals') return json(response, 200, ledger.proposals());
+  const proposalCard = path.match(/^\/api\/proposals\/([\w-]+)\/([a-z]+)\/([a-z0-9-]+)$/u);
+  if (proposalCard) return json(response, 200, ledger.proposalCard(proposalCard[1], proposalCard[2], proposalCard[3]));
+  const proposal = path.match(/^\/api\/proposals\/([\w-]+)$/u);
+  if (proposal) return json(response, 200, ledger.proposal(proposal[1]));
+  if (path === '/api/merges') return json(response, 200, ledger.merges());
+  const mergeCard = path.match(/^\/api\/merges\/([\w-]+)\/([a-z]+)\/([a-z0-9-]+)$/u);
+  if (mergeCard) return json(response, 200, ledger.mergeCard(mergeCard[1], mergeCard[2], mergeCard[3]));
+  const merge = path.match(/^\/api\/merges\/([\w-]+)$/u);
+  if (merge) return json(response, 200, ledger.merge(merge[1]));
   const download = path.match(/^\/api\/volumes\/(\d+)\.txt$/u);
   if (download) {
     const selected = ledger.volume(Number(download[1]));
@@ -89,12 +99,11 @@ export function showroom(ledger, directory) {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       if (request.method === 'POST') {
-        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute)$/u);
+        const edit = path.match(/^\/api\/draft\/(layout|publish|contribute|propose|review|resolve)$/u);
         requireRule(edit, 'not_found', '没有这个办理入口', 404);
         const result = ledger.commit(edit[1], request.headers['x-edit'], await payload(request));
         return json(response, result.replay ? 200 : 201, result);
-      }
-      requireRule(request.method === 'GET', 'bad_method', '只读入口请使用 GET', 405);
+      }      requireRule(request.method === 'GET', 'bad_method', '只读入口请使用 GET', 405);
       if (path.startsWith('/api/')) return read(url, ledger, request, response);
       const name = path === '/' ? 'index.html' : path.slice(1);
       requireRule(/^(?:chunks\/)?[\w-]+\.(?:js|css|html)$/u.test(name), 'not_found', '没有此页面', 404);

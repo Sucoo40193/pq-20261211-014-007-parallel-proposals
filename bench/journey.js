@@ -60,6 +60,60 @@ async function signedText(page, version) {
   return Buffer.concat(body).toString('utf8');
 }
 
+async function mergeRehearsal(page, origin) {
+  const before = await page.request.get(origin + '/api/draft').then(reply => reply.json());
+  const revision = before.revision;
+  const created = await page.evaluate(async ({revision}) => {
+    async function save(key, body) {
+      const response = await fetch('/api/draft/propose', {
+        method: 'POST', headers: {'content-type': 'application/json', 'x-edit': key},
+        body: JSON.stringify(body),
+      });
+      return {status: response.status, body: await response.json()};
+    }
+    const first = await save('merge-left-proposal', {revision, area: 'stands', name: '甲 · 看台换序',
+      picks: [{id: 'chalk', mode: 'text'}, {id: 'north-gate', mode: 'image'}]});
+    const second = await save('merge-right-proposal', {revision, area: 'stands', name: '乙 · 台阶入位',
+      picks: [{id: 'steps', mode: 'image'}, {id: 'chalk', mode: 'text'}]});
+    return [first, second];
+  }, {revision});
+  assert.ok(created.every(item => item.status === 201), JSON.stringify(created));
+
+  await page.getByRole('button', {name: '策展工作台'}).click();
+  await tagged(page, 'tray', 'stands').waitFor();
+  await go(page, 'proposals');
+  await page.locator('[data-proposal]').first().waitFor();
+  const detailBefore = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.endsWith('/detail.png')).length);
+  const checkboxes = page.locator('[data-proposal]');
+  await checkboxes.nth(0).check();
+  await checkboxes.nth(1).check();
+  await go(page, 'merge-start');
+  await page.locator('[data-merge-conflicts]').waitFor();
+  const conflicts = await page.locator('[data-conflict]').count();
+  assert.ok(conflicts >= 1, 'a contested position should be listed');
+  const detailAfter = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.endsWith('/detail.png')).length);
+  assert.equal(detailAfter, detailBefore, 'the conflict list must not fetch detail artwork');
+  await tagged(page, 'merge-card').first().click();
+  await page.getByText('提案中的形态', {exact: false}).first().waitFor();
+  const selections = page.locator('[data-conflict]');
+  for (let i = 0; i < await selections.count(); i++) {
+    const select = selections.nth(i);
+    const options = await select.locator('option').evaluateAll(nodes =>
+      nodes.map(node => node.value).filter(Boolean));
+    await select.selectOption(options.find(value => !value.startsWith('keep')) ?? options[0]);
+  }
+  const merged = await confirmed(page, tagged(page, 'merge-resolve'), 'resolve');
+  const after = await page.request.get(origin + '/api/draft').then(reply => reply.json());
+  assert.equal(after.revision, merged.revision);
+  assert.ok(after.revision > revision);
+  const text = await page.locator('#desk').textContent();
+  assert.match(text, /工作稿/, 'after merging the desk refreshes its working draft');
+  assert.equal(await page.locator('#desk img').count(), 0, 'the review surface stays text-only');
+  return {revision, conflicts, merged: merged.revision};
+}
+
 export async function walk(page, origin, monitor) {
   await page.goto(origin, {waitUntil: 'load'});
   await tagged(page, 'section', 'stands').waitFor({state: 'visible'});
@@ -123,6 +177,8 @@ export async function walk(page, origin, monitor) {
   await tagged(page, 'card', 'north-gate').waitFor();
   assert.equal(await tagged(page, 'card', 'chalk').count(), 0);
   assert.equal(await tagged(page, 'card', inserted.letter).count(), 0);
+  monitor.boundary('merge');
+  const mergeOutcome = await mergeRehearsal(page, origin);
   monitor.boundary('index');
   await page.getByRole('button', {name: '查找展签'}).click();
   await page.locator('input[name=q]').fill('北门');
@@ -131,6 +187,7 @@ export async function walk(page, origin, monitor) {
   await tagged(page, 'card-title', 'north-gate').waitFor();
   const current = await page.request.get(origin + '/api/show').then(reply => reply.json());
   return {initial, final: await monitor.metrics(), requests: monitor.rows(),
+    merge: mergeOutcome,
     decision: {permission: denied.body.code, released: current.version, stands: current.sections[0].count,
       original: await page.locator('#issue').textContent(), receipt: outcome.replay,
       content: printed.split('\n').filter(line => !line.startsWith('签发 '))}};

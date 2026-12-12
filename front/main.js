@@ -70,9 +70,9 @@ async function confirm() {
     const result = await command(action, id, input);
     pending = null;
     if (result.volume) shell(result.volume);
-    if (!signal.aborted) await completed(result);
+    if (!signal.aborted && typeof completed === 'function') await completed(result);
     inform(result.replay ? '已取回原办理结果。' : '办理完成。');
-    return true;
+    return result;
   } catch (error) {
     if (error instanceof RequestFailure && error.status < 500) pending = null;
     if (pending) {
@@ -80,7 +80,19 @@ async function confirm() {
       status.append(' ', button('重新确认', confirm, {class: 'alt'}));
     } else if (error.name !== 'AbortError') {
       inform(error.message, true);
-      if (error.code === 'stale_draft') status.append(' ', button('重开工作台', edit, {class: 'alt'}));
+      const canKeep = (action === 'layout' || action === 'propose') && error.code === 'stale_draft' &&
+        input.area && Array.isArray(input.picks);
+      if (error.code === 'stale_draft') {
+        status.append(' ', button('重开工作台', edit, {class: 'alt'}));
+      }
+      if (canKeep) {
+        status.append(' ', button('把当前排版存为待审提案', () => {
+          const name = action === 'propose' && input.name ? input.name
+            : '待审提案 · 基于工作稿 ' + input.revision;
+          return send('propose', {area: input.area, picks: input.picks, name,
+            revision: input.revision});
+        }, {'data-keep-proposal': true, class: 'alt'}));
+      }
     }
     return false;
   } finally {
